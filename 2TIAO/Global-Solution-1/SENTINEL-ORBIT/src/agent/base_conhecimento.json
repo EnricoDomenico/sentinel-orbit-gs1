@@ -1,0 +1,32 @@
+[
+  {
+    "id": "PROT-001",
+    "fonte": "INPE - Programa Queimadas",
+    "titulo": "Classificação de risco de fogo",
+    "texto": "O risco de fogo é classificado em cinco níveis: Mínimo, Baixo, Médio, Alto e Crítico. A classificação considera umidade relativa do ar, temperatura, precipitação acumulada e tipo de vegetação. Umidade abaixo de 30% combinada com temperatura acima de 35°C eleva o risco para Alto ou Crítico."
+  },
+  {
+    "id": "PROT-002",
+    "fonte": "INPE - Detecção de Focos",
+    "titulo": "Validação de foco de calor por satélite",
+    "texto": "Focos detectados por sensores orbitais (MODIS, VIIRS) representam anomalias térmicas e podem incluir falsos positivos como reflexão solar em telhados, atividade industrial ou nuvens quentes. A confirmação por dados de solo aumenta a confiabilidade. Recomenda-se validação cruzada antes de acionar resposta operacional."
+  },
+  {
+    "id": "PROT-003",
+    "fonte": "Defesa Civil - Protocolo de Acionamento",
+    "titulo": "Níveis de resposta a incêndio florestal",
+    "texto": "Nível 1 (Observação): monitorar, sem acionamento. Nível 2 (Atenção): notificar brigada local e reforçar monitoramento. Nível 3 (Alerta): acionar Corpo de Bombeiros e brigadas, isolar área. Nível 4 (Emergência): acionamento integrado, evacuação preventiva de comunidades em raio de risco, suporte aéreo."
+  },
+  {
+    "id": "PROT-004",
+    "fonte": "Defesa Civil - Fusão de Dados",
+    "titulo": "Confiança combinada orbital + solo",
+    "texto": "Quando tanto a detecção orbital quanto o sensor de solo indicam anomalia simultânea na mesma região geográfica, a confiança combinada deve ser tratada como Alta e o evento priorizado. Detecção isolada por apenas uma das camadas deve ser tratada como suspeita e mantida em monitoramento até confirmação."
+  },
+  {
+    "id": "PROT-005",
+    "fonte": "INPE - Sensores de Solo",
+    "titulo": "Indicadores físicos de combustão",
+    "texto": "Concentração elevada de gases de combustão (CO, fumaça particulada) somada a temperatura ambiente acima de 45°C em sensor de campo é indicativo forte de fogo ativo na vizinhança imediata do sensor, diferentemente da temperatura de brilho medida por satélite que cobre área ampla."
+  }
+]

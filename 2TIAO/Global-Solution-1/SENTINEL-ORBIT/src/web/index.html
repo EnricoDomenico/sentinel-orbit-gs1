@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SENTINEL·ORBIT</title>
+<style>
+  :root { --fg:#ffffff; --dim:#7d7d7d; --line:rgba(255,255,255,0.15); --alert:#ff4422; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; background:#000; overflow:hidden;
+    font-family: 'Courier New', monospace; color:var(--fg); cursor:crosshair; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---- Intro ---- */
+  #intro { position:fixed; inset:0; background:#000; z-index:50;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition:opacity 1.2s ease; }
+  #intro.hide { opacity:0; pointer-events:none; }
+  #intro h1 { font-size:clamp(28px,7vw,84px); font-weight:400; letter-spacing:0.35em;
+    transform:translateY(40px); opacity:0; animation:rise 1.6s cubic-bezier(.16,1,.3,1) .3s forwards; }
+  #intro .sub { margin-top:18px; font-size:clamp(10px,1.4vw,14px); letter-spacing:0.5em;
+    color:var(--dim); opacity:0; animation:fadein 1.4s ease 1.4s forwards; }
+  #intro .bar { margin-top:40px; width:0; height:1px; background:var(--fg);
+    animation:grow 2.2s ease 1.6s forwards; }
+  @keyframes rise { to { transform:translateY(0); opacity:1; } }
+  @keyframes fadein { to { opacity:1; } }
+  @keyframes grow { to { width:min(280px,60vw); } }
+
+  /* ---- HUD overlays ---- */
+  .hud { position:fixed; z-index:10; pointer-events:none; opacity:0;
+    transition:opacity 1s ease 0.3s; font-size:11px; letter-spacing:0.2em; color:var(--dim); }
+  .hud.show { opacity:1; }
+  #hud-tl { top:24px; left:28px; }
+  #hud-tl .big { color:var(--fg); font-size:15px; letter-spacing:0.3em; margin-bottom:6px; }
+  #hud-tr { top:24px; right:28px; text-align:right; }
+  #hud-tr .live { color:var(--alert); }
+  #hud-bl { bottom:24px; left:28px; }
+  .blink { animation:bl 1.4s steps(2) infinite; }
+  @keyframes bl { 50% { opacity:0.25; } }
+
+  /* ---- Bottom data panel ---- */
+  #panel { position:fixed; left:0; right:0; bottom:0; z-index:20;
+    background:linear-gradient(to top, rgba(0,0,0,0.95), rgba(0,0,0,0.0));
+    padding:26px 28px 22px; transform:translateY(100%); transition:transform .6s cubic-bezier(.16,1,.3,1);
+    border-top:1px solid var(--line); pointer-events:auto; }
+  #panel.open { transform:translateY(0); }
+  .p-head { display:flex; align-items:baseline; gap:16px; margin-bottom:14px; }
+  .p-head .loc { font-size:18px; letter-spacing:0.15em; }
+  .p-head .coord { font-size:11px; color:var(--dim); letter-spacing:0.2em; }
+  .p-head .lvl { margin-left:auto; font-size:13px; padding:4px 14px; border:1px solid var(--alert);
+    color:var(--alert); letter-spacing:0.2em; }
+  .p-grid { display:grid; grid-template-columns:repeat(4,1fr) 1.6fr; gap:1px; background:var(--line);
+    border:1px solid var(--line); }
+  .cell { background:#000; padding:12px 14px; }
+  .cell .k { font-size:10px; color:var(--dim); letter-spacing:0.2em; margin-bottom:6px; }
+  .cell .v { font-size:20px; letter-spacing:0.05em; }
+  .cell .v.alert { color:var(--alert); }
+  .cell.laudo { grid-row:span 1; }
+  .cell.laudo .v { font-size:12px; line-height:1.6; letter-spacing:0.04em; color:#cfcfcf; }
+  #news { margin-top:12px; font-size:11px; color:var(--dim); letter-spacing:0.08em; line-height:1.7; }
+  #news a { color:#bcbcbc; text-decoration:none; border-bottom:1px solid var(--line); }
+  .gem-state { font-size:11px; color:var(--dim); letter-spacing:0.2em; }
+  .p-close { position:absolute; top:14px; right:20px; font-size:18px; color:var(--dim);
+    cursor:pointer; pointer-events:auto; }
+
+  /* ---- screen flash ---- */
+  #flash { position:fixed; inset:0; background:#fff; z-index:40; opacity:0; pointer-events:none; }
+
+  /* ---- API key bar ---- */
+  #keybar { position:fixed; top:24px; left:50%; transform:translateX(-50%); z-index:30;
+    display:flex; gap:8px; align-items:center; background:rgba(0,0,0,0.6); padding:7px 12px;
+    border:1px solid var(--line); font-size:11px; letter-spacing:0.1em; }
+  #keybar input { background:#000; border:1px solid var(--line); color:var(--fg);
+    font-family:inherit; font-size:11px; padding:5px 8px; width:230px; letter-spacing:0.05em; }
+  #keybar button { background:var(--fg); color:#000; border:none; padding:5px 12px;
+    font-family:inherit; font-size:11px; letter-spacing:0.1em; cursor:pointer; }
+  #keybar.ok { border-color:rgba(120,255,120,0.4); }
+  .hint { color:var(--dim); }
+
+  /* ---- hover tooltip ---- */
+  #tooltip { position:fixed; z-index:35; pointer-events:none; opacity:0; transition:opacity .15s;
+    font-size:11px; letter-spacing:0.18em; color:var(--fg); background:rgba(0,0,0,0.82);
+    padding:5px 11px; border:1px solid var(--line); white-space:nowrap; }
+  #tooltip.show { opacity:1; }
+
+  /* ---- mini bars e tags nas células ---- */
+  .mini-bar-wrap { margin-top:7px; height:2px; background:rgba(255,255,255,0.12); }
+  .mini-bar-fill { height:100%; background:var(--fg); transition:width .4s ease; }
+  .mini-bar-fill.red { background:var(--alert); }
+  .cell .tag { font-size:10px; color:var(--dim); letter-spacing:0.12em; margin-top:5px; }
+
+  /* ---- TONY STARK — location reveal overlay ---- */
+  #loc-reveal { position:fixed; inset:0; z-index:25; pointer-events:none;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    opacity:0; transition:opacity .4s ease; }
+  #loc-reveal.show { opacity:1; }
+  #lr-vline { position:absolute; top:0; bottom:0; left:50%; width:1px;
+    background:var(--line); transform:scaleY(0); transform-origin:50% 50%;
+    transition:transform .55s cubic-bezier(.16,1,.3,1) .05s; }
+  #loc-reveal.show #lr-vline { transform:scaleY(1); }
+  #lr-hline-t, #lr-hline-b { position:absolute; left:8%; right:8%; height:1px; background:var(--line);
+    transform:scaleX(0); transition:transform .5s cubic-bezier(.16,1,.3,1) .22s; }
+  #lr-hline-t { top:28%; transform-origin:0 0; }
+  #lr-hline-b { bottom:28%; transform-origin:100% 0; }
+  #loc-reveal.show #lr-hline-t, #loc-reveal.show #lr-hline-b { transform:scaleX(1); }
+  #lr-scan { position:absolute; left:0; right:0; height:1px; top:28%;
+    background:linear-gradient(to right,transparent,rgba(255,255,255,0.6),transparent);
+    opacity:0; transition:opacity .3s .2s; animation:lrscan 1.1s linear infinite; }
+  #loc-reveal.show #lr-scan { opacity:1; }
+  @keyframes lrscan { from{top:28%} to{top:72%} }
+  #lr-name { font-size:clamp(22px,5vw,64px); letter-spacing:0.32em; font-weight:400;
+    text-align:center; opacity:0; transform:translateY(14px);
+    transition:opacity .5s ease .38s, transform .5s ease .38s;
+    text-shadow:0 0 50px rgba(255,255,255,0.35); }
+  #loc-reveal.show #lr-name { opacity:1; transform:translateY(0); }
+  #lr-coords { font-size:11px; color:var(--dim); letter-spacing:0.42em; margin-top:14px;
+    opacity:0; transition:opacity .45s ease .58s; }
+  #loc-reveal.show #lr-coords { opacity:1; }
+  #lr-lvl { margin-top:22px; font-size:12px; letter-spacing:0.45em; padding:5px 22px;
+    border:1px solid var(--alert); color:var(--alert);
+    opacity:0; transition:opacity .4s ease .72s; }
+  #loc-reveal.show #lr-lvl { opacity:1; }
+  #lr-sub { margin-top:10px; font-size:10px; color:var(--dim); letter-spacing:0.38em;
+    opacity:0; transition:opacity .4s ease .88s; }
+  #loc-reveal.show #lr-sub { opacity:1; }
+
+  /* ---- wrapper com backdrop atrás do texto ---- */
+  #lr-content { position:relative; z-index:1; display:flex; flex-direction:column;
+    align-items:center; width:min(680px,88vw); padding:36px 52px 32px;
+    background:rgba(0,0,0,0.75); backdrop-filter:blur(12px);
+    border:1px solid var(--line); opacity:0; transition:opacity .3s .05s; }
+  #loc-reveal.show #lr-content { opacity:1; }
+
+  /* ---- tooltips de ajuda (?) ---- */
+  .tinfo { display:inline-flex; align-items:center; justify-content:center;
+    width:13px; height:13px; border-radius:50%; border:1px solid var(--dim);
+    font-size:8px; color:var(--dim); cursor:help; margin-left:5px;
+    vertical-align:middle; flex-shrink:0; position:relative; }
+  .tinfo::before { content:attr(data-tip); position:absolute;
+    bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
+    background:#0d0d0d; border:1px solid rgba(255,255,255,0.18);
+    color:#ccc; font-size:10px; letter-spacing:0.06em; line-height:1.6;
+    padding:7px 10px; width:190px; white-space:normal; pointer-events:none;
+    opacity:0; transition:opacity .2s; z-index:200; font-family:'Courier New',monospace; }
+  .tinfo:hover::before { opacity:1; }
+
+  /* ---- image strip Tony Stark ---- */
+  #img-strip { position:fixed; top:62px; left:0; right:0; height:140px; z-index:18;
+    overflow:hidden; pointer-events:auto; opacity:0; transition:opacity .7s ease;
+    background:linear-gradient(to bottom,rgba(0,0,0,0.88) 70%,transparent); }
+  #img-strip.show { opacity:1; }
+  #img-strip-inner { display:flex; align-items:center; height:100%;
+    padding:16px 0 10px; gap:8px; will-change:transform; cursor:grab; user-select:none; }
+  #img-strip-inner.dragging { cursor:grabbing; }
+  .img-card { flex-shrink:0; width:216px; height:116px; position:relative;
+    border:1px solid var(--line); overflow:hidden; transition:border-color .2s, transform .2s; }
+  .img-card:hover { border-color:rgba(255,255,255,0.5); transform:scaleY(1.04); }
+  .img-card img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+  .img-card .img-bg { width:100%; height:100%; background:linear-gradient(135deg,#0a0a0a,#181818);
+    display:flex; align-items:center; justify-content:center; color:var(--dim);
+    font-size:10px; letter-spacing:0.2em; }
+  .img-card .img-tag { position:absolute; top:5px; left:5px; font-size:8px; color:var(--fg);
+    letter-spacing:0.22em; background:rgba(0,0,0,0.7); padding:2px 6px; border:1px solid var(--line); }
+  .img-card .img-cap { position:absolute; bottom:0; left:0; right:0;
+    background:linear-gradient(to top,rgba(0,0,0,0.92),transparent);
+    padding:20px 7px 5px; font-size:9px; color:var(--dim); letter-spacing:0.09em; line-height:1.4; }
+
+  /* ---- lightbox ---- */
+  #img-lightbox { position:fixed; inset:0; z-index:60; background:rgba(0,0,0,0.93);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none; transition:opacity .3s; }
+  #img-lightbox.show { opacity:1; pointer-events:auto; }
+  #lb-img { max-width:88vw; max-height:78vh; border:1px solid var(--line); object-fit:contain; }
+  #lb-cap { margin-top:14px; font-size:11px; color:var(--dim); letter-spacing:0.22em;
+    max-width:600px; text-align:center; line-height:1.6; }
+  #lb-close { position:absolute; top:20px; right:26px; font-size:22px; color:var(--dim); cursor:pointer; }
+  #lb-hint { position:absolute; bottom:22px; font-size:10px; color:var(--dim); letter-spacing:0.3em; }
+</style>
+</head>
+<body>
+
+<div id="intro">
+  <h1>SENTINEL&middot;ORBIT</h1>
+  <div class="sub">SISTEMA DE DETECÇÃO ORBITAL DE INCÊNDIOS</div>
+  <div class="bar"></div>
+</div>
+
+<div id="keybar">
+  <span class="hint">GEMINI KEY</span>
+  <input id="apikey" type="password" placeholder="cole sua chave do Google AI Studio" />
+  <button id="savekey">OK</button>
+</div>
+
+<div id="app"></div>
+
+<div class="hud" id="hud-tl">
+  <div class="big">SENTINEL&middot;ORBIT</div>
+  <div>FUSÃO ORBITAL + SOLO</div>
+  <div>v0.1 / POC</div>
+</div>
+<div class="hud" id="hud-tr">
+  <div class="live blink">● MONITORAMENTO ATIVO</div>
+  <div id="focuscount">FOCOS RASTREADOS: --</div>
+  <div id="datasrc">FONTE: ---</div>
+</div>
+<div class="hud" id="hud-bl">
+  <div>ARRASTE PARA GIRAR · CLIQUE NUM FOCO</div>
+</div>
+
+<div id="flash"></div>
+<div id="tooltip"></div>
+
+<div id="loc-reveal">
+  <div id="lr-vline"></div>
+  <div id="lr-hline-t"></div>
+  <div id="lr-hline-b"></div>
+  <div id="lr-scan"></div>
+  <div id="lr-content">
+    <div id="lr-name">—</div>
+    <div id="lr-coords">—</div>
+    <div id="lr-lvl">—</div>
+    <div id="lr-sub">DETECÇÃO ORBITAL CONFIRMADA</div>
+  </div>
+</div>
+
+<div id="img-strip"><div id="img-strip-inner"></div></div>
+
+<div id="img-lightbox">
+  <span id="lb-close">✕</span>
+  <img id="lb-img" src="" alt="" />
+  <div id="lb-cap"></div>
+  <div id="lb-hint">CLIQUE PARA FECHAR · ARRASTE PARA MOVER</div>
+</div>
+
+<div id="panel">
+  <span class="p-close" id="pclose">✕</span>
+  <div class="p-head">
+    <span class="loc" id="p-loc">—</span>
+    <span class="coord" id="p-coord">—</span>
+    <span class="lvl" id="p-lvl">—</span>
+  </div>
+  <div class="p-grid">
+    <div class="cell">
+      <div class="k">TEMP. BRILHO <span class="tinfo" data-tip="Temperatura medida pelo satélite em Kelvin (K) e Celsius (°C). Acima de 400K indica fogo ativo.">?</span></div>
+      <div class="v alert" id="p-temp">—</div>
+      <div class="tag" id="p-temp-tag">—</div>
+    </div>
+    <div class="cell">
+      <div class="k">CONFIANÇA <span class="tinfo" data-tip="% de certeza do satélite de que é realmente um incêndio e não reflexo solar ou outro artefato.">?</span></div>
+      <div class="v" id="p-conf">—</div>
+      <div class="mini-bar-wrap"><div class="mini-bar-fill" id="p-conf-bar" style="width:0%"></div></div>
+    </div>
+    <div class="cell">
+      <div class="k">SENSOR SOLO <span class="tinfo" data-tip="Se há sensor terrestre confirmando o fogo. CONFIRMADO = duas fontes; SUSPEITO = só satélite; SEM SENSOR = área sem monitoramento.">?</span></div>
+      <div class="v" id="p-solo">—</div>
+      <div class="tag" id="p-solo-tag">—</div>
+    </div>
+    <div class="cell">
+      <div class="k">INTENSIDADE <span class="tinfo" data-tip="Fire Radiative Power (FRP) em Megawatts — energia irradiada pelo fogo. Acima de 100 MW é considerado incêndio de grande porte.">?</span></div>
+      <div class="v" id="p-frp">—</div>
+      <div class="mini-bar-wrap"><div class="mini-bar-fill red" id="p-frp-bar" style="width:0%"></div></div>
+    </div>
+    <div class="cell laudo"><div class="k">LAUDO IA <span class="gem-state" id="gem-state"></span></div><div class="v" id="p-laudo">—</div></div>
+  </div>
+  <div id="news">NOTÍCIAS RELACIONADAS: <span id="news-list" class="hint">—</span></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// =================== CONFIG ===================
+const FIRMS_MAP_KEY = ""; // opcional: cole sua MAP_KEY da NASA FIRMS p/ dados reais
+let GEMINI_KEY = localStorage.getItem('gem_key') || "";
+
+// =================== FOCOS FICTÍCIOS (fallback realista) ===================
+const FOCOS_DEMO = [
+  { loc:"Amazônia / Pará, BR",      lat:-3.5,  lon:-52.0, temp:412, frp:88, conf:91, solo:"CONFIRMADO" },
+  { loc:"Cerrado / Mato Grosso, BR",lat:-13.0, lon:-56.0, temp:388, frp:64, conf:87, solo:"CONFIRMADO" },
+  { loc:"Pantanal, BR",             lat:-17.5, lon:-57.0, temp:401, frp:75, conf:89, solo:"SUSPEITO" },
+  { loc:"Califórnia, EUA",          lat:37.0,  lon:-120.0,temp:430, frp:120,conf:94, solo:"SEM SENSOR" },
+  { loc:"Sibéria, RU",              lat:62.0,  lon:96.0,  temp:375, frp:52, conf:80, solo:"SEM SENSOR" },
+  { loc:"Austrália / NSW",          lat:-33.0, lon:148.0, temp:418, frp:99, conf:92, solo:"SEM SENSOR" },
+  { loc:"África Central / RDC",     lat:-2.0,  lon:23.0,  temp:392, frp:70, conf:85, solo:"SEM SENSOR" },
+  { loc:"Indonésia / Bornéu",       lat:0.5,   lon:114.0, temp:405, frp:81, conf:88, solo:"SUSPEITO" },
+];
+
+// =================== SETUP THREE ===================
+const app = document.getElementById('app');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 0, 3.2);
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+app.appendChild(renderer.domElement);
+
+const globeGroup = new THREE.Group();
+scene.add(globeGroup);
+
+const R = 1; // raio do globo
+
+// --- base sphere escura (oclusão, pra pontos de trás não aparecerem) ---
+const baseGeo = new THREE.SphereGeometry(R*0.985, 64, 64);
+const baseMat = new THREE.MeshBasicMaterial({ color:0x000000 });
+globeGroup.add(new THREE.Mesh(baseGeo, baseMat));
+
+// --- wireframe (grade lat/lon) ---
+const wireGeo = new THREE.SphereGeometry(R, 36, 24);
+const wire = new THREE.LineSegments(
+  new THREE.WireframeGeometry(wireGeo),
+  new THREE.LineBasicMaterial({ color:0xffffff, transparent:true, opacity:0.10 })
+);
+globeGroup.add(wire);
+
+// --- pontos dos continentes (dot-matrix carregado de mapa de elevação) ---
+const dotsGroup = new THREE.Group();
+globeGroup.add(dotsGroup);
+
+function latLonToVec3(lat, lon, radius=R) {
+  const phi = (90 - lat) * Math.PI/180;
+  const theta = (lon + 180) * Math.PI/180;
+  return new THREE.Vector3(
+    -radius * Math.sin(phi) * Math.cos(theta),
+     radius * Math.cos(phi),
+     radius * Math.sin(phi) * Math.sin(theta)
+  );
+}
+
+// Mapa de continentes via imagem (land mask). Amostramos pixels -> pontos com scatter.
+function buildDots() {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = "https://cdn.jsdelivr.net/gh/turban/webgl-earth@master/images/2_no_clouds_4k.jpg";
+  img.onload = () => {
+    const cv = document.createElement('canvas');
+    const w = 360, h = 180; cv.width=w; cv.height=h;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0,0,w,h).data;
+    const positions = [];
+    for (let y=0; y<h; y+=1) {
+      for (let x=0; x<w; x+=1) {
+        const i = (y*w + x)*4;
+        const r=data[i], g=data[i+1], b=data[i+2];
+        const bright = (r+g+b)/3;
+        const isLand = bright > 45 && !(b > r && b > g + 12);
+        if (isLand) {
+          const lat = 90 - (y/h)*180;
+          const lon = (x/w)*360 - 180;
+          const v = latLonToVec3(lat, lon, R*1.002);
+          positions.push(v.x, v.y, v.z);
+        }
+      }
+    }
+    _initDots(positions);
+  };
+  img.onerror = () => {
+    const positions = [];
+    for (let k=0;k<4000;k++){
+      const lat = Math.random()*180-90, lon=Math.random()*360-180;
+      const v = latLonToVec3(lat,lon,R*1.002); positions.push(v.x,v.y,v.z);
+    }
+    _initDots(positions);
+  };
+}
+
+function _initDots(positions) {
+  dotOrigPos = new Float32Array(positions);
+  dotVel = new Float32Array(positions.length); // preenchido por prepareScatter()
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(dotOrigPos), 3));
+  dotsPoints = new THREE.Points(geo,
+    new THREE.PointsMaterial({ color:0xffffff, size:0.012, sizeAttenuation:true, transparent:true, opacity:0.85 })
+  );
+  dotsGroup.add(dotsPoints);
+}
+
+// Calcula velocidades tangenciais (deslizam pela superfície, não saem do globo)
+function prepareScatter(lat, lon) {
+  if (!dotOrigPos) return;
+  const cd = latLonToVec3(lat, lon, 1);
+  const cl = Math.sqrt(cd.x*cd.x + cd.y*cd.y + cd.z*cd.z);
+  const cx=cd.x/cl, cy=cd.y/cl, cz=cd.z/cl;
+  for (let i=0; i<dotOrigPos.length; i+=3) {
+    const x=dotOrigPos[i], y=dotOrigPos[i+1], z=dotOrigPos[i+2];
+    const len = Math.sqrt(x*x+y*y+z*z);
+    const nx=x/len, ny=y/len, nz=z/len;
+    const sim = nx*cx + ny*cy + nz*cz;
+    const infl = Math.max(0, (sim - 0.978) / 0.022); // raio ~12°, pontual
+    if (infl < 0.01) { dotVel[i]=dotVel[i+1]=dotVel[i+2]=0; continue; }
+    // direção puramente tangencial: afasta o ponto pelo próprio globo
+    const tx=nx-cx*sim, ty=ny-cy*sim, tz=nz-cz*sim;
+    const tl = Math.sqrt(tx*tx+ty*ty+tz*tz);
+    if (tl < 0.001) { dotVel[i]=dotVel[i+1]=dotVel[i+2]=0; continue; }
+    const speed = (0.14 + Math.random()*0.14) * (infl*infl*infl); // cúbico: concentra mais no centro
+    dotVel[i]   = (tx/tl) * speed;
+    dotVel[i+1] = (ty/tl) * speed;
+    dotVel[i+2] = (tz/tl) * speed;
+  }
+}
+buildDots();
+
+// --- atmosfera (glow sutil branco) ---
+const atmoGeo = new THREE.SphereGeometry(R*1.18, 64, 64);
+const atmoMat = new THREE.ShaderMaterial({
+  transparent:true, blending:THREE.AdditiveBlending, side:THREE.BackSide,
+  vertexShader:`varying vec3 vN; void main(){ vN=normalize(normalMatrix*normal);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader:`varying vec3 vN; void main(){ float i=pow(0.62-dot(vN,vec3(0,0,1.0)),2.0);
+    gl_FragColor=vec4(1.0,1.0,1.0,1.0)*i*0.6; }`
+});
+scene.add(new THREE.Mesh(atmoGeo, atmoMat));
+
+// =================== IMAGE STRIP STATE ===================
+let stripX = 0;
+let stripPaused = false;
+let stripDrag = { active:false, startX:0, startStrip:0 };
+
+// =================== SCATTER STATE ===================
+let dotsPoints = null;
+let dotOrigPos = null;
+let dotVel = null;
+let scatterT = 0;
+let scatterDir = 0; // 0=parado, 1=explodindo, -1=remontando
+let cameraZTarget = 3.2;
+
+// =================== MARCADORES DE FOGO ===================
+const markersGroup = new THREE.Group();
+globeGroup.add(markersGroup);
+const markerMeshes = [];
+
+function addMarker(foco) {
+  const pos = latLonToVec3(foco.lat, foco.lon, R*1.01);
+  const g = new THREE.Group();
+  g.position.copy(pos);
+
+  // ponto central
+  const dot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 12, 12),
+    new THREE.MeshBasicMaterial({ color:0xffffff })
+  );
+  g.add(dot);
+
+  // anel pulsante
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.028, 0.040, 24),
+    new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.8, side:THREE.DoubleSide })
+  );
+  ring.lookAt(pos.clone().multiplyScalar(2));
+  g.add(ring);
+
+  g.userData = { foco, ring, dot, phase: Math.random()*Math.PI*2 };
+  markersGroup.add(g);
+  markerMeshes.push(g);
+}
+
+let focosAtivos = [];
+function carregarFocos(lista, fonte) {
+  focosAtivos = lista;
+  lista.forEach(addMarker);
+  document.getElementById('focuscount').textContent = `FOCOS RASTREADOS: ${lista.length}`;
+  document.getElementById('datasrc').textContent = `FONTE: ${fonte}`;
+}
+
+// tenta NASA FIRMS, cai pra demo
+async function initFocos() {
+  if (FIRMS_MAP_KEY) {
+    try {
+      const url = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${FIRMS_MAP_KEY}/VIIRS_SNPP_NRT/world/1`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('firms fail');
+      const csv = await res.text();
+      const rows = csv.trim().split('\n').slice(1, 60);
+      const lista = rows.map(r => {
+        const c = r.split(',');
+        return { loc:`Foco ${c[0]},${c[1]}`, lat:parseFloat(c[0]), lon:parseFloat(c[1]),
+          temp:Math.round(parseFloat(c[2])||390), frp:Math.round(parseFloat(c[11])||50),
+          conf: c[9]==='h'?92:(c[9]==='n'?78:60), solo:"SEM SENSOR" };
+      }).filter(f=>!isNaN(f.lat));
+      if (lista.length) { carregarFocos(lista, "NASA FIRMS · VIIRS NRT"); return; }
+    } catch(e) { /* fallback */ }
+  }
+  carregarFocos(FOCOS_DEMO, "DEMO · SIMULAÇÃO");
+}
+initFocos();
+
+// =================== CONTROLES ===================
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.rotateSpeed = 0.45;
+controls.enablePan = false;
+controls.minDistance = 1.6;
+controls.maxDistance = 5;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.25;
+
+// =================== RAYCAST / CLIQUE ===================
+const raycaster = new THREE.Raycaster();
+raycaster.params.Points = { threshold: 0.06 };
+const mouse = new THREE.Vector2();
+let downXY = null;
+
+// =================== HOVER ===================
+let hoveredMarker = null;
+const tooltip = document.getElementById('tooltip');
+
+function visivel(g) {
+  const wp = new THREE.Vector3();
+  g.getWorldPosition(wp);
+  return wp.dot(camera.position) > 0;
+}
+
+renderer.domElement.addEventListener('pointermove', e => {
+  mouse.x = (e.clientX/innerWidth)*2 - 1;
+  mouse.y = -(e.clientY/innerHeight)*2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(markerMeshes, true);
+  let found = null;
+  for (const hit of hits) {
+    let g = hit.object; while(g && !g.userData.foco) g = g.parent;
+    if (g && visivel(g)) { found = g; break; }
+  }
+  if (found !== hoveredMarker) {
+    hoveredMarker = found;
+    if (found) {
+      renderer.domElement.style.cursor = 'pointer';
+      tooltip.textContent = found.userData.foco.loc;
+      tooltip.classList.add('show');
+    } else {
+      renderer.domElement.style.cursor = '';
+      tooltip.classList.remove('show');
+    }
+  }
+  if (hoveredMarker) {
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top  = (e.clientY - 10) + 'px';
+  }
+});
+
+renderer.domElement.addEventListener('pointerdown', e => downXY = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downXY) return;
+  const moved = Math.hypot(e.clientX-downXY[0], e.clientY-downXY[1]);
+  if (moved > 6) return; // foi arrasto, não clique
+  mouse.x = (e.clientX/innerWidth)*2 - 1;
+  mouse.y = -(e.clientY/innerHeight)*2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(markerMeshes, true);
+  for (const hit of hits) {
+    let g = hit.object; while(g && !g.userData.foco) g = g.parent;
+    if (g && visivel(g)) { selecionarFoco(g.userData.foco); break; }
+  }
+});
+
+// =================== PAINEL + FLASH + GEMINI ===================
+const panel = document.getElementById('panel');
+const flash = document.getElementById('flash');
+document.getElementById('pclose').onclick = () => {
+  panel.classList.remove('open');
+  document.getElementById('img-strip').classList.remove('show');
+  scatterDir = -1;
+  controls.autoRotate = true;
+};
+
+function doFlash() {
+  flash.style.transition='none'; flash.style.opacity='0.9';
+  requestAnimationFrame(()=>{ flash.style.transition='opacity .5s ease'; flash.style.opacity='0'; });
+}
+
+function nivelPorFoco(f) {
+  if (f.solo==="CONFIRMADO" && f.conf>=85) return "EMERGÊNCIA";
+  if (f.conf>=88) return "ALERTA";
+  if (f.solo==="SUSPEITO") return "ATENÇÃO";
+  return "OBSERVAÇÃO";
+}
+
+async function selecionarFoco(f) {
+  controls.autoRotate = false;
+  flyTo(f.lat, f.lon);
+
+  // --- FASE 1: grãos da região se afastam + zoom ---
+  prepareScatter(f.lat, f.lon);
+  scatterDir = 1;
+  cameraZTarget = 1.85;
+
+  // --- FASE 2: revelar localização (Tony Stark HUD) ---
+  const lr = document.getElementById('loc-reveal');
+  setTimeout(() => {
+    document.getElementById('lr-name').textContent =
+      f.loc.split(',')[0].toUpperCase();
+    document.getElementById('lr-coords').textContent =
+      `${Math.abs(f.lat).toFixed(2)}° ${f.lat>=0?'N':'S'}  ·  ${Math.abs(f.lon).toFixed(2)}° ${f.lon>=0?'E':'W'}`;
+    document.getElementById('lr-lvl').textContent = nivelPorFoco(f);
+    lr.classList.add('show');
+  }, 480);
+
+  // --- FASE 3: esconde reveal, abre painel ---
+  setTimeout(() => {
+    lr.classList.remove('show');
+    cameraZTarget = 3.2;
+
+    const soloDesc = { 'CONFIRMADO':'Confirmado em solo', 'SUSPEITO':'Possível, não confirmado', 'SEM SENSOR':'Sem sensor na área' };
+    document.getElementById('p-loc').textContent = f.loc;
+    document.getElementById('p-coord').textContent = `${f.lat.toFixed(1)}°, ${f.lon.toFixed(1)}°`;
+    document.getElementById('p-lvl').textContent = nivelPorFoco(f);
+    const celsius = (f.temp - 273.15).toFixed(0);
+    document.getElementById('p-temp').textContent = `${f.temp} K · ${celsius}°C`;
+    document.getElementById('p-temp-tag').textContent = f.temp >= 400 ? 'CALOR INTENSO' : 'CALOR MODERADO';
+    document.getElementById('p-conf').textContent = `${f.conf}%`;
+    document.getElementById('p-conf-bar').style.width = f.conf + '%';
+    document.getElementById('p-solo').textContent = f.solo;
+    document.getElementById('p-solo-tag').textContent = soloDesc[f.solo] || f.solo;
+    document.getElementById('p-frp').textContent = `${f.frp} MW`;
+    document.getElementById('p-frp-bar').style.width = Math.min(100, Math.round(f.frp/120*100)) + '%';
+    document.getElementById('p-laudo').textContent = '—';
+    document.getElementById('news-list').textContent = '—';
+    panel.classList.add('open');
+
+    if (GEMINI_KEY) { gerarLaudoGemini(f); buscarNoticiasGemini(f); }
+    else {
+      document.getElementById('gem-state').textContent = '[ sem chave Gemini ]';
+      document.getElementById('p-laudo').textContent =
+        `Anomalia térmica de ${f.temp}K detectada por satélite com ${f.conf}% de confiança. `+
+        `Status solo: ${f.solo}. Nível ${nivelPorFoco(f)}. (Cole a chave Gemini p/ laudo gerado por IA.)`;
+    }
+  }, 2300);
+}
+
+async function callGemini(prompt, useSearch=false) {
+  const model = 'gemini-2.5-flash';
+  const body = { contents:[{ parts:[{ text:prompt }] }] };
+  if (useSearch) body.tools = [{ google_search:{} }];
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_KEY}`;
+  const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('') || '';
+}
+
+async function gerarLaudoGemini(f) {
+  const gs = document.getElementById('gem-state');
+  gs.textContent = '[ gerando... ]';
+  try {
+    const prompt = `Você é o agente de decisão do SENTINEL-ORBIT, sistema de detecção de incêndios que funde dados de satélite e sensores de solo.
+Foco: ${f.loc} (${f.lat},${f.lon}). Temperatura de brilho ${f.temp}K, FRP ${f.frp}MW, confiança orbital ${f.conf}%, sensor de solo: ${f.solo}.
+Protocolos: detecção de camada única = suspeita; satélite+solo confirmados = prioridade máxima.
+Escreva um laudo operacional de no máximo 3 frases, em português, técnico e acionável, para a Defesa Civil. Sem markdown.`;
+    const txt = await callGemini(prompt, false);
+    document.getElementById('p-laudo').textContent = txt.trim();
+    gs.textContent = '[ gemini ✓ ]';
+  } catch(e) {
+    gs.textContent = '[ erro: '+e.message.slice(0,40)+' ]';
+    document.getElementById('p-laudo').textContent =
+      `Anomalia de ${f.temp}K, ${f.conf}% confiança, solo ${f.solo}. Nível ${nivelPorFoco(f)}.`;
+  }
+}
+
+async function buscarNoticiasGemini(f) {
+  gerarCardsStrip(f, []); // mostra mapas imediatamente
+  try {
+    const prompt = `Liste até 3 notícias recentes reais sobre incêndios/queimadas na região "${f.loc}".
+Para cada uma responda exatamente neste formato:
+TITULO: [título curto em português]
+FONTE: [nome do veículo]
+---
+Se não houver notícias, escreva apenas: sem registros recentes.`;
+    const txt = await callGemini(prompt, true);
+    const items = txt.split('---').map(s=>s.trim()).filter(s=>s && !s.includes('sem registros'));
+    const textos = items.map(i => {
+      const t = i.match(/TITULO:\s*(.+)/)?.[1]||'';
+      const f2 = i.match(/FONTE:\s*(.+)/)?.[1]||'';
+      return t + (f2 ? ` (${f2})` : '');
+    }).filter(Boolean);
+    document.getElementById('news-list').textContent = textos.length ? textos.join(' · ') : txt.trim();
+    if (items.length) gerarCardsStrip(f, items);
+  } catch(e) {
+    document.getElementById('news-list').textContent = 'busca indisponível';
+  }
+}
+
+// Tile Carto dark (sem API key, tema escuro)
+function tileUrl(lat, lon, z) {
+  const n = Math.pow(2, z);
+  const x = Math.floor((lon + 180) / 360 * n);
+  const lr = lat * Math.PI / 180;
+  const y = Math.floor((1 - Math.log(Math.tan(lr) + 1/Math.cos(lr)) / Math.PI) / 2 * n);
+  const s = ['a','b','c','d'][(x+y)%4];
+  return `https://${s}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`;
+}
+
+function gerarCardsStrip(f, noticias) {
+  const inner = document.getElementById('img-strip-inner');
+  inner.innerHTML = '';
+  const mapas = [
+    { z:5, tag:'REGIÃO' }, { z:7, tag:'FOCO' }, { z:9, tag:'DETALHE' }
+  ];
+  const todos = [
+    ...mapas.map(m => ({
+      img: tileUrl(f.lat, f.lon, m.z),
+      tag: m.tag, cap: f.loc.split(',')[0].toUpperCase()
+    })),
+    ...noticias.map(item => ({
+      img: tileUrl(f.lat, f.lon, 6 + Math.floor(Math.random()*3)),
+      tag: 'NOTÍCIA',
+      cap: (item.match(/TITULO:\s*(.+)/)?.[1]||'').substring(0,80)
+    })).filter(c=>c.cap)
+  ];
+  let wasDragging = false;
+  [...todos,...todos].forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'img-card';
+    div.innerHTML = `<span class="img-tag">${c.tag}</span><img src="${c.img}"><div class="img-cap">${c.cap}</div>`;
+    div.addEventListener('click', () => { if (!wasDragging) abrirLightbox(c.img, c.cap); });
+    inner.appendChild(div);
+  });
+  // drag handling
+  let dragStart = null;
+  inner.addEventListener('pointerdown', e => {
+    dragStart = { x: e.clientX, strip: stripX };
+    wasDragging = false;
+    inner.setPointerCapture(e.pointerId);
+    inner.classList.add('dragging');
+    stripPaused = true;
+    e.preventDefault();
+  });
+  inner.addEventListener('pointermove', e => {
+    if (!dragStart) return;
+    const d = e.clientX - dragStart.x;
+    if (Math.abs(d) > 4) wasDragging = true;
+    stripX = dragStart.strip + d;
+  });
+  inner.addEventListener('pointerup', () => {
+    dragStart = null;
+    inner.classList.remove('dragging');
+    if (!wasDragging) return; // clique tratado pelo click listener
+    stripPaused = false;
+  });
+  stripX = 0; stripPaused = false;
+  document.getElementById('img-strip').classList.add('show');
+}
+
+function abrirLightbox(src, cap) {
+  stripPaused = true;
+  document.getElementById('lb-img').src = src;
+  document.getElementById('lb-cap').textContent = cap;
+  document.getElementById('img-lightbox').classList.add('show');
+}
+
+// flyTo: rotaciona globeGroup usando quaternion para trazer o ponto à frente da câmera ATUAL
+let flyTargetQuat = null;
+function flyTo(lat, lon) {
+  const localPos = latLonToVec3(lat, lon, 1).normalize();
+  const camDir = camera.position.clone().normalize();
+  flyTargetQuat = new THREE.Quaternion().setFromUnitVectors(localPos, camDir);
+}
+
+// =================== IMAGE STRIP EVENTOS ===================
+const stripInnerEl = document.getElementById('img-strip-inner');
+
+document.getElementById('img-lightbox').addEventListener('click', () => {
+  document.getElementById('img-lightbox').classList.remove('show');
+  stripPaused = false;
+});
+
+// =================== KEY BAR ===================
+const keybar = document.getElementById('keybar');
+const apikeyInput = document.getElementById('apikey');
+if (GEMINI_KEY) { apikeyInput.value = GEMINI_KEY; keybar.classList.add('ok'); }
+document.getElementById('savekey').onclick = () => {
+  GEMINI_KEY = apikeyInput.value.trim();
+  localStorage.setItem('gem_key', GEMINI_KEY);
+  keybar.classList.toggle('ok', !!GEMINI_KEY);
+};
+
+// =================== INTRO -> CENA ===================
+setTimeout(()=>{
+  document.getElementById('intro').classList.add('hide');
+  document.querySelectorAll('.hud').forEach(h=>h.classList.add('show'));
+}, 4200);
+
+// =================== LOOP ===================
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  // pulso dos marcadores
+  markerMeshes.forEach(g=>{
+    const hov = g === hoveredMarker;
+    const base = hov ? 1.5 : 1;
+    const s = base + 0.6*Math.abs(Math.sin(t*2 + g.userData.phase));
+    g.userData.ring.scale.setScalar(s);
+    g.userData.ring.material.opacity = hov ? 1.0 : 0.8*(1 - (s-1)/0.6*0.7);
+    g.userData.dot.scale.setScalar(hov ? 1.5 : 1.0);
+  });
+
+  // scatter / reassemble — pontos deslizam pela superfície do globo
+  if (scatterDir !== 0 && dotsPoints) {
+    scatterT = Math.max(0, Math.min(1, scatterT + scatterDir * 0.020));
+    const e = scatterT < 0.5 ? 2*scatterT*scatterT : -1+(4-2*scatterT)*scatterT;
+    const arr = dotsPoints.geometry.attributes.position.array;
+    const sr = R * 1.002;
+    for (let i=0; i<dotOrigPos.length; i+=3) {
+      if (dotVel[i]===0 && dotVel[i+1]===0 && dotVel[i+2]===0) {
+        arr[i]=dotOrigPos[i]; arr[i+1]=dotOrigPos[i+1]; arr[i+2]=dotOrigPos[i+2];
+        continue;
+      }
+      // desloca tangencialmente e re-projeta na superfície
+      const px = dotOrigPos[i]   + dotVel[i]   * e;
+      const py = dotOrigPos[i+1] + dotVel[i+1] * e;
+      const pz = dotOrigPos[i+2] + dotVel[i+2] * e;
+      const pr = Math.sqrt(px*px+py*py+pz*pz);
+      arr[i]   = px/pr * sr;
+      arr[i+1] = py/pr * sr;
+      arr[i+2] = pz/pr * sr;
+    }
+    dotsPoints.geometry.attributes.position.needsUpdate = true;
+    if (scatterT >= 1 || scatterT <= 0) scatterDir = 0;
+  }
+
+  // animação flyTo com quaternion
+  if (flyTargetQuat) {
+    globeGroup.quaternion.slerp(flyTargetQuat, 0.10);
+    if (globeGroup.quaternion.angleTo(flyTargetQuat) < 0.005) {
+      globeGroup.quaternion.copy(flyTargetQuat);
+      flyTargetQuat = null;
+    }
+  }
+  // strip scroll contínuo
+  const si = document.getElementById('img-strip-inner');
+  if (si.children.length && document.getElementById('img-strip').classList.contains('show')) {
+    if (!stripPaused) {
+      stripX -= 0.55;
+      const half = si.scrollWidth / 2;
+      if (stripX < -half) stripX += half;
+    }
+    si.style.transform = `translateX(${stripX}px)`;
+  }
+
+  controls.update();
+  // zoom após controls.update() — usa setLength para não conflitar com OrbitControls
+  const cd = camera.position.length();
+  const nd = cd + (cameraZTarget - cd) * 0.06;
+  if (Math.abs(nd - cd) > 0.001) camera.position.setLength(nd);
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

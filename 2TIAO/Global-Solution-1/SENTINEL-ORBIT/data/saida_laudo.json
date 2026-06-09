@@ -1,0 +1,13 @@
+{
+  "nivel_gravidade": "Emergência",
+  "confianca_combinada": 100,
+  "fusao": "Ambas as camadas detectaram anomalia na mesma região (validação cruzada).",
+  "protocolos_aplicados": [
+    "PROT-002",
+    "PROT-005",
+    "PROT-003"
+  ],
+  "acao_recomendada": "Acionamento integrado + evacuação preventiva no raio de risco.",
+  "laudo": "Evento classificado como Emergência com 100% de confiança combinada. Confirmação cruzada satélite+solo. Acionamento integrado + evacuação preventiva no raio de risco.",
+  "_modo": "fallback_offline"
+}

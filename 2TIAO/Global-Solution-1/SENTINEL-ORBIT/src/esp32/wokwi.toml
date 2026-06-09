@@ -1,0 +1,4 @@
+[wokwi]
+version = 1
+firmware = "sentinel_edge.ino"
+elf = "sentinel_edge.ino.elf"

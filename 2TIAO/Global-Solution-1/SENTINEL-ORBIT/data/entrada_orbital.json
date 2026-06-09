@@ -1,0 +1,24 @@
+{
+  "fonte": "camada_espacial_visao_computacional",
+  "imagem": "assets/satelite_demo.png",
+  "n_focos": 2,
+  "focos": [
+    {
+      "centroide": [
+        470,
+        320
+      ],
+      "area_px": 909.0,
+      "intensidade_brilho": 158.7
+    },
+    {
+      "centroide": [
+        200,
+        179
+      ],
+      "area_px": 2667.0,
+      "intensidade_brilho": 178.6
+    }
+  ],
+  "confianca_orbital": 95
+}
