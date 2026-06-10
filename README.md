@@ -1,73 +1,100 @@
 # FIAP - Faculdade de Informática e Administração Paulista
 
 <p align="center">
-<a href= "https://www.fiap.com.br/"><img src="assets/logo-fiap.png" alt="FIAP - Faculdade de Informática e Admnistração Paulista" border="0" width=40% height=40%></a>
+<a href="https://www.fiap.com.br/">
+  <img src="../../assets/logo-fiap.png"
+       alt="FIAP - Faculdade de Informática e Administração Paulista"
+       width="40%">
+</a>
 </p>
 
 <br>
 
-# 🎓 Graduação ON em Inteligência Artificial  
-## 📚 Repositório Oficial de Projetos e Trabalhos Acadêmicos
+# SENTINEL·ORBIT — Sistema de Detecção Orbital de Incêndios
 
----
+## Grupo: SentinelOrbit
 
-## 👩🏻‍💻 Sobre este Repositório
+## 👨‍🎓 Integrantes:
+- Enrico — RM561352
+- Daniel — RM564440
+- Ednilton — RM566069
+- Davi — RM566336
 
-Este repositório tem como objetivo centralizar **todos os trabalhos, projetos, desafios, sprints, entregas e experimentos desenvolvidos durante a Graduação ON em Inteligência Artificial da FIAP**.
+## 👩‍🏫 Professores:
+### Tutor(a)
+- A preencher
+### Coordenador(a)
+- <a href="https://www.linkedin.com/in/andregodoichiovato/">Nome do Coordenador</a>
 
-Aqui está documentada minha evolução técnica, analítica e estratégica ao longo do curso, contemplando:
 
-- Projetos acadêmicos (PBLs, Global Solutions, Challenges)
-- Implementações práticas de IA e Machine Learning
-- Modelagem de dados e engenharia de dados
-- Experimentos com Deep Learning
-- Aplicações com IA Generativa
-- Integrações com IoT e sensores
-- Documentações técnicas completas
-- Arquiteturas de solução
-- Estudos dirigidos e explorações técnicas
-- ...
+## 📜 Descrição
 
-Este repositório funciona como um **portfólio técnico estruturado**, evidenciando domínio progressivo das competências exigidas na formação.
+O **SENTINEL·ORBIT** é um sistema de monitoramento orbital de incêndios em tempo real que funde dados de satélites NASA (VIIRS SNPP via FIRMS API) com sensores de solo (ESP32) e visão computacional para gerar laudos operacionais automatizados com IA generativa (Gemini 2.5 Flash).
 
----
+A interface principal é um globo 3D interativo estilo HUD (heads-up display) onde focos de calor detectados por satélite aparecem como marcadores pulsantes sobre o planeta. Ao clicar num foco, o sistema executa uma sequência de animação Tony Stark: os pontos de continente ao redor do local se afastam suavemente, a câmera dá zoom no ponto e o sistema exibe o nome do país/região com laudo gerado por IA da Defesa Civil, confiança orbital, temperatura de brilho em K/°C, FRP em Megawatts, status do sensor de solo e notícias recentes buscadas via Google Search grounding.
 
-## 🎯 Objetivo
+O projeto integra quatro camadas tecnológicas: detecção orbital (NASA FIRMS), sensor físico de fumaça/temperatura (ESP32 + DHT22 + MQ-2), visão computacional (Python/OpenCV para análise de imagens de câmeras de campo) e agente de fusão com RAG (LangChain + Gemini) que consolida as quatro fontes para emitir alertas de nível OBSERVAÇÃO → ATENÇÃO → ALERTA → EMERGÊNCIA.
 
-Organizar e versionar todo o fluxo de desenvolvimento acadêmico, garantindo:
 
-- 📌 Organização e rastreabilidade das entregas
-- 📌 Evolução contínua do conhecimento
-- 📌 Documentação clara e técnica
-- 📌 Reprodutibilidade dos experimentos
-- 📌 Portfólio profissional estruturado
+## 📁 Estrutura de pastas
 
----
-
-## 🧠 Estrutura Macro do Repositório
-
-```bash
-📂 FIAP-GRAD-ON-IA
-│
-├── 📂 ANO1
-│   ├── 📂 FASE1
-│   │   ├── 📂 NOME-DA-ATIVIDADE1
-│   │   ├── 📂 NOME-DA-ATIVIDADE2
-│   │   ├── 📂 NOME-DA-ATIVIDADE3
-│   ├── 📂 FASE2
-│   ├── 📂 FASE3
-│   └── 📂 ...
-│
-├── 📂 ANO2
-│   ├── 📂 FASE1
-│   ├── 📂 FASE2
-│   ├── 📂 FASE3
-│   └── 📂 ...
-│
-└── README.md
+```
+SENTINEL-ORBIT/
+├── web/        Site do globo 3D (Three.js, HTML/CSS/JS puro, sem build)
+├── esp32/      Código do sensor físico (C++ / Arduino IDE)
+├── vision/     Visão computacional Python (OpenCV + análise de fumaça)
+├── agent/      Agente de fusão com RAG (LangChain + Gemini API)
+├── docs/       Documentação, diagramas e PDF de entrega
+└── assets/     Imagens geradas e recursos visuais
 ```
 
----
+
+## 📎 Links e Observações
+
+- **Demo ao vivo**: [a preencher — link do GitHub Pages ou vídeo de demonstração]
+- **Vídeo pitch**: [a preencher]
+- **Simulação ESP32 (Wokwi)**: [a preencher — link do projeto no Wokwi]
+- Projeto aceita participar de competições FIAP.
+
+
+## 🔧 Como executar o código
+
+### Web (globo 3D)
+```bash
+cd SENTINEL-ORBIT/web
+py -m http.server 8000
+# Abrir: http://localhost:8000
+# Colar chave Gemini (Google AI Studio) no campo GEMINI KEY para ativar laudo IA
+```
+
+### ESP32
+- Abrir `esp32/` no Arduino IDE ou simular no Wokwi
+- Requer: DHT22, sensor MQ-2, ESP32 DevKit
+
+### Visão Computacional
+```bash
+cd SENTINEL-ORBIT/vision
+pip install -r requirements.txt
+python detect.py
+```
+
+### Agente RAG
+```bash
+cd SENTINEL-ORBIT/agent
+pip install -r requirements.txt
+# Configurar .env com GEMINI_API_KEY e FIRMS_MAP_KEY
+python agent.py
+```
+
+
+## 🗃 Histórico de lançamentos
+
+* 0.1.0 - 09/06/2026
+    * POC do globo 3D com focos demo e integração Gemini 2.5 Flash
+    * Animação de scatter (grãos de areia) e zoom por quaternion
+    * Strip de imagens Tony Stark com tiles Carto Dark
+    * Tooltips explicativos e temperatura em °C
+
 
 ## 📋 Licença
 
