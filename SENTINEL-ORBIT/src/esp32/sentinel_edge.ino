@@ -16,72 +16,103 @@
  *  Conceito-chave (Edge Computing):
  *    O nó NÃO faz streaming bruto. Ele FILTRA, DECIDE e CLASSIFICA
  *    localmente, e só publica na nuvem (MQTT) quando há anomalia.
- *    Isso economiza banda e energia — vital para sensores remotos.
+ *    Isso economiza banda e energia -- vital para sensores remotos.
  *
  *  Saída dupla:
- *    1) Serial (JSON) — para inspeção e para colar no dashboard web
- *    2) MQTT  (broker público) — prova de integração IoT->Nuvem real
+ *    1) Serial (JSON) -- para inspeção e para colar no dashboard web
+ *    2) MQTT  (broker público) -- prova de integração IoT->Nuvem real
  *
  *  Wokwi: https://wokwi.com  (Wi-Fi "Wokwi-GUEST" funciona na simulação)
  * ============================================================
  */
 
-#include <WiFi.h>
-#include <PubSubClient.h>
-#include <DHT.h>
 
-// ---------------- Pinos ----------------
-#define DHTPIN     15
-#define DHTTYPE    DHT22
-#define MQ2_PIN    34
-#define LED_ALERTA 2
+// ===================================================================
+// 1. BIBLIOTECAS
+// ===================================================================
+#include <WiFi.h>          // conexão Wi-Fi do ESP32
+#include <PubSubClient.h>  // protocolo MQTT (IoT -> Nuvem)
+#include <DHT.h>           // sensor de temperatura e umidade DHT22
 
-// ---------------- Wi-Fi / MQTT ----------------
-const char* WIFI_SSID = "Wokwi-GUEST";
+
+// ===================================================================
+// 2. PINOS E CONFIGURAÇÕES DE HARDWARE
+// ===================================================================
+#define DHTPIN     15       // pino digital do DHT22
+#define DHTTYPE    DHT22    // modelo do sensor
+#define MQ2_PIN    34       // pino analógico do sensor MQ-2 (fumaça/gás)
+#define LED_ALERTA 2        // LED vermelho de alerta
+
+// --- Wi-Fi ---
+const char* WIFI_SSID = "Wokwi-GUEST";   // rede virtual do Wokwi
 const char* WIFI_PASS = "";
-const char* MQTT_BROKER = "broker.hivemq.com";   // broker público gratuito
+
+// --- MQTT (broker público gratuito) ---
+const char* MQTT_BROKER = "broker.hivemq.com";
 const int   MQTT_PORT   = 1883;
-const char* MQTT_TOPIC  = "sentinel/orbit/solo";  // publica aqui
-const char* NODE_ID     = "NODE-BR-PARA-001";
+const char* MQTT_TOPIC  = "sentinel/orbit/solo";   // tópico de publicação
+const char* NODE_ID     = "NODE-BR-PARA-001";       // ID único do nó
 
-// ---------------- Geolocalização do nó ----------------
-const float NODE_LAT = -3.50;   // alinhado ao foco "Amazônia/Pará" do globo
-const float NODE_LON = -52.00;
+// --- Geolocalização do nó (alinhado ao foco do globo 3D) ---
+const float NODE_LAT = -3.50;   // latitude  - Amazônia/Pará
+const float NODE_LON = -52.00;  // longitude - Amazônia/Pará
 
-// ---------------- Limiares de borda ----------------
-const float LIMIAR_TEMP   = 45.0;   // °C
-const int   LIMIAR_FUMACA = 1800;   // ADC (0-4095)
 
-// ---------------- Suavização (filtro de borda) ----------------
+// ===================================================================
+// 3. LIMIARES DE DETECÇÃO (Edge Intelligence)
+//    Valores abaixo = normais. Acima = suspeita de incêndio.
+// ===================================================================
+const float LIMIAR_TEMP   = 45.0;    // graus Celsius
+const int   LIMIAR_FUMACA = 1800;    // leitura ADC (escala 0 a 4095)
+
+
+// ===================================================================
+// 4. BUFFER CIRCULAR (Suavização de leituras na borda)
+//    Armazena as últimas N amostras para evitar falsos positivos
+//    por leituras espúrias do sensor.
+// ===================================================================
 const int N_AMOSTRAS = 5;
 float bufTemp[N_AMOSTRAS];
 int   bufFum[N_AMOSTRAS];
 int   idx = 0;
 
 unsigned long ultimoEnvio = 0;
-const unsigned long INTERVALO_MIN = 3000;
+const unsigned long INTERVALO_MIN = 3000;   // ms entre publicações MQTT
 
-WiFiClient espClient;
+WiFiClient   espClient;
 PubSubClient mqtt(espClient);
-DHT dht(DHTPIN, DHTTYPE);
+DHT          dht(DHTPIN, DHTTYPE);
 
-// ---------------- Helpers ----------------
+// --- Calcula a média móvel das amostras ---
 float mediaTemp() { float s=0; for(int i=0;i<N_AMOSTRAS;i++) s+=bufTemp[i]; return s/N_AMOSTRAS; }
 int   mediaFum()  { long  s=0; for(int i=0;i<N_AMOSTRAS;i++) s+=bufFum[i];  return s/N_AMOSTRAS; }
 
-// Classifica o nível NO PRÓPRIO NÓ (edge intelligence)
+
+// ===================================================================
+// 5. INTELIGÊNCIA NA BORDA  —  Classificação de nível de alerta
+//    Esta função roda LOCALMENTE no ESP32, sem precisar de servidor.
+//    Retorna: OBSERVACAO / ATENCAO / ALERTA / EMERGENCIA
+// ===================================================================
 String classificarNivel(float t, int fum, int conf) {
   if (t >= LIMIAR_TEMP && fum >= LIMIAR_FUMACA) return "EMERGENCIA";
-  if (conf >= 50) return "ALERTA";
+  if (conf >= 50)                               return "ALERTA";
   if (t >= LIMIAR_TEMP - 8 || fum >= LIMIAR_FUMACA - 400) return "ATENCAO";
   return "OBSERVACAO";
 }
 
+
+// ===================================================================
+// 6. CONEXÃO WI-FI E MQTT
+// ===================================================================
 void conectarWiFi() {
   Serial.print("{\"log\":\"conectando WiFi\"}");
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   int tent = 0;
-  while (WiFi.status() != WL_CONNECTED && tent < 20) { delay(300); Serial.print("."); tent++; }
+  while (WiFi.status() != WL_CONNECTED && tent < 20) {
+    delay(300);
+    Serial.print(".");
+    tent++;
+  }
   if (WiFi.status() == WL_CONNECTED)
     Serial.println("{\"log\":\"WiFi OK\"}");
   else
@@ -97,61 +128,86 @@ void conectarMQTT() {
       Serial.println("{\"log\":\"MQTT conectado ao broker\"}");
       return;
     }
-    delay(800); tent++;
+    delay(800);
+    tent++;
   }
 }
 
+
+// ===================================================================
+// 7. SETUP  —  Inicialização (roda UMA vez ao ligar)
+// ===================================================================
 void setup() {
   Serial.begin(115200);
   dht.begin();
   pinMode(LED_ALERTA, OUTPUT);
   pinMode(MQ2_PIN, INPUT);
-  for (int i=0;i<N_AMOSTRAS;i++){ bufTemp[i]=25.0; bufFum[i]=500; }
+
+  // Pré-carrega o buffer com valores neutros
+  for (int i = 0; i < N_AMOSTRAS; i++) {
+    bufTemp[i] = 25.0;
+    bufFum[i]  = 500;
+  }
 
   Serial.println("{\"status\":\"SENTINEL-ORBIT edge node online\",\"node\":\"" + String(NODE_ID) + "\"}");
   conectarWiFi();
   if (WiFi.status() == WL_CONNECTED) conectarMQTT();
 }
 
+
+// ===================================================================
+// 8. LOOP PRINCIPAL  —  Roda continuamente a cada 2 segundos
+// ===================================================================
 void loop() {
+  // Mantém conexão MQTT ativa
   if (WiFi.status() == WL_CONNECTED && !mqtt.connected()) conectarMQTT();
   mqtt.loop();
 
-  float t = dht.readTemperature();
-  float h = dht.readHumidity();
-  int fum = analogRead(MQ2_PIN);
+  // --- Lê sensores ---
+  float t   = dht.readTemperature();
+  float h   = dht.readHumidity();
+  int   fum = analogRead(MQ2_PIN);
+
+  // Substitui leitura inválida pela média do buffer
   if (isnan(t)) t = mediaTemp();
   if (isnan(h)) h = 50.0;
 
-  bufTemp[idx]=t; bufFum[idx]=fum; idx=(idx+1)%N_AMOSTRAS;
+  // --- Atualiza buffer circular ---
+  bufTemp[idx] = t;
+  bufFum[idx]  = fum;
+  idx = (idx + 1) % N_AMOSTRAS;
+
   float tF = mediaTemp();
   int   fF = mediaFum();
 
+  // --- Decisão na borda (edge intelligence) ---
   bool anomalia = (tF >= LIMIAR_TEMP) || (fF >= LIMIAR_FUMACA);
-  int conf = 0;
-  if (tF >= LIMIAR_TEMP)  conf += 50;
+  int  conf     = 0;
+  if (tF >= LIMIAR_TEMP)   conf += 50;
   if (fF >= LIMIAR_FUMACA) conf += 50;
   String nivel = classificarNivel(tF, fF, conf);
 
-  // Monta payload JSON único (reusado em Serial + MQTT)
+  // --- Monta payload JSON (reusado em Serial + MQTT) ---
   char payload[280];
   snprintf(payload, sizeof(payload),
-    "{\"node\":\"%s\",\"evento\":\"%s\",\"nivel\":\"%s\",\"temp\":%.1f,"
-    "\"umidade\":%.1f,\"fumaca_adc\":%d,\"confianca_local\":%d,"
-    "\"lat\":%.2f,\"lon\":%.2f}",
-    NODE_ID, anomalia ? "ANOMALIA_SOLO" : "OK", nivel.c_str(),
+    "{\"node\":\"%s\",\"evento\":\"%s\",\"nivel\":\"%s\","
+    "\"temp\":%.1f,\"umidade\":%.1f,\"fumaca_adc\":%d,"
+    "\"confianca_local\":%d,\"lat\":%.2f,\"lon\":%.2f}",
+    NODE_ID,
+    anomalia ? "ANOMALIA_SOLO" : "OK",
+    nivel.c_str(),
     tF, h, fF, conf, NODE_LAT, NODE_LON);
 
+  // --- Publica MQTT apenas em anomalia (Governança: transmissão mínima) ---
   if (anomalia && (millis() - ultimoEnvio > INTERVALO_MIN)) {
-    digitalWrite(LED_ALERTA, HIGH);
+    digitalWrite(LED_ALERTA, HIGH);         // acende LED vermelho
     Serial.println(payload);
     if (mqtt.connected()) mqtt.publish(MQTT_TOPIC, payload);  // IoT -> Nuvem
     ultimoEnvio = millis();
   } else {
     digitalWrite(LED_ALERTA, LOW);
-    // heartbeat de baixa prioridade só no Serial
-    Serial.println(payload);
+    Serial.println(payload);               // heartbeat no Serial
   }
 
-  delay(2000);
+  delay(2000);   // espera 2 segundos para próxima leitura
 }
