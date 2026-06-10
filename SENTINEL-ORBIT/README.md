@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../assets/logo-fiap.png" alt="FIAP" width="160"/>
+<img src="docs/logo-fiap.png" alt="FIAP" width="160"/>
 
 # 🛰️ SENTINEL·ORBIT
 
